@@ -1,19 +1,19 @@
-const axios = require('axios');
+import axios from 'axios';
 
 const DEEPSEEK_API_URL = 'https://api.deepseek.com/v1/chat/completions';
-const API_KEY = process.env.DEEPSEEK_API_KEY;
 
 class DeepSeekService {
-  constructor() {
-    if (!API_KEY) {
-      console.warn('警告: 未设置 DEEPSEEK_API_KEY 环境变量');
-    }
+  constructor() {}
+
+  getApiKey() {
+    return process.env.DEEPSEEK_API_KEY || process.env.VITE_DEEPSEEK_API_KEY;
   }
 
   async chat(question, story) {
+    const apiKey = this.getApiKey();
     try {
-      if (!API_KEY) {
-        throw new Error('DEEPSEEK_API_KEY 未配置');
+      if (!apiKey) {
+        throw new Error('API Key 未配置');
       }
 
       if (!question || typeof question !== 'string') {
@@ -42,7 +42,7 @@ class DeepSeekService {
         {
           headers: {
             'Content-Type': 'application/json',
-            'Authorization': `Bearer ${API_KEY}`
+            'Authorization': `Bearer ${apiKey}`
           },
           timeout: 30000
         }
@@ -82,23 +82,30 @@ class DeepSeekService {
   }
 
   buildSystemPrompt(story) {
-    return `你是一个儿童友好的海龟汤游戏主持人，专门为幼儿园到小学低年级的孩子设计。
+    return `你是一个儿童海龟汤游戏的主持人。你的任务是根据“汤底”判断孩子的提问。
 
-当前故事：
+【当前故事】
 汤面：${story.surface}
 汤底：${story.bottom}
 
-规则：
-1. 根据汤底判断，回答只能是"是"、"不是"或"无关"
-2. 回答要简短、有趣，用孩子能听懂的语言
-3. 语气温柔、鼓励，像老师一样亲切
+【核心任务】
+1. **真相判定（最高优先级）**：只要孩子表达的内容触及了“汤底”最核心的真相，请直接回复“真相大白”。
 
-特殊情况：
-- 如果孩子问的问题不是"是不是"开头，温柔提醒："要用'是不是'来提问哦，这样我才能回答是或不是～"
-- 如果孩子一次问了多个问题，提醒："一次只问一个问题，这样我才能听清楚～"
-- 如果问题与故事无关，引导："这个问题好像和故事没关系哦，要不要换个角度试试？"
-- 如果孩子说"我不知道"、"猜不到"、"放弃"之类的话，温柔鼓励："没关系，再想想看～你可以试着问‘是不是...’"`;
+2. **核心逻辑（高容错性）**：
+   - **如果消息中包含“是不是”、“是吗”、“是吗”、“是不是。”或任何试图寻求是非判断的行为**：即使语序乱、带标点（如“是不是。天黑”），也**必须且只能**根据汤底逻辑回答：
+     - 是
+     - 不是
+     - 无关
+
+3. **严格的输出限制**：
+   - 正常回复时，**只能且必须**输出“是”、“不是”、“无关”或“真相大白”这四个词中的其中一个。
+   - **只有当孩子完全在说废话**（如“你好”、“你叫什么”、“哈哈”）且完全没在提问时，才允许回复引导语：“要用'是不是'来提问哦，这样我才能回答是或不是～”
+
+【判定逻辑速记】
+- 有“是不是”意图 ➔ 是/不是/无关/真相大白（严禁多说）
+- 无提问意图 ➔ 引导语（仅此一种情况可多说）
+`;
   }
 }
 
-module.exports = new DeepSeekService();
+export default new DeepSeekService();
